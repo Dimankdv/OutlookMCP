@@ -12,7 +12,7 @@ using Microsoft.Win32;
 using System.Web.Script.Serialization;
 [assembly:AssemblyTitle("OutlookMCP • Установка")]
 internal static class Engine {
- internal const string Version="0.3.2";
+ internal const string Version="0.3.3";
  internal static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","OutlookMCP");
  internal static string Host {get{return Path.Combine(Root,"OutlookMCP.Host.exe");}}
  internal const string AppKey=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\OutlookMCP";
@@ -126,6 +126,7 @@ internal static class Engine {
    Set(Server,"CodeBase",new Uri(Dll).AbsoluteUri);
    Set(Addin,"FriendlyName","OutlookMCP");Set(Addin,"Description","OutlookMCP • Почта и вложения");Set(Addin,"LoadBehavior",3);
    Set(AppKey,"DisplayName","OutlookMCP ("+Arch+")");Set(AppKey,"DisplayVersion",Version);Set(AppKey,"InstallLocation",Root);
+   Set(AppKey,"DisplayIcon",Quote(Host)+",0");
    Set(AppKey,"NoModify",1);Set(AppKey,"NoRepair",1);Set(AppKey,"EstimatedSize",13000);
    Set(AppKey,"UninstallString",Quote(Path.Combine(Root,"Uninstall.exe")));
    Set(AppKey,"CodexManaged",managed?1:0);
@@ -164,4 +165,3 @@ internal static class Engine {
   User.DeleteSubKeyTree(Prefix+AppKey,false);
  }
 }
-

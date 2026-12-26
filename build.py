@@ -27,10 +27,12 @@ for url, digest in zip(deps, hashes):
 
 def compile_cs(out, files, arch="anycpu", kind="exe", flags=()):
     subprocess.run([csc, "/nologo", "/codepage:65001", "/optimize+", "/platform:"+arch,
-        "/target:"+kind, "/out:"+str(out), "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll",
+        *([ "/win32icon:OutlookMCP.ico" ] if kind=="winexe" or out.name=="OutlookMCP.Host.exe" else []), "/target:"+kind, "/out:"+str(out), "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll",
         "/r:System.Web.Extensions.dll", "/r:System.IO.Compression.dll", *flags,
         *[source/f if f!="Manifest.cs" else output/f for f in files]], check=True)
 
+compile_cs(output/"IconBuilder.exe", ["IconBuilder.cs"])
+subprocess.run([output/"IconBuilder.exe"],check=True)
 arches = ["x86","x64"]
 names = {"Connection.txt","outlook.mcpServers.json","outlook.servers.json","Uninstall.exe"}
 for arch, archive in zip(arches, archives):
@@ -67,8 +69,7 @@ for arch in arches:
             if (folder/name).is_file():
                 z.write(folder/name,name)
     resources.append("/resource:"+arch+".zip,Payload"+arch)
-exe = output/"OutlookMCP-Setup-0.3.2.exe"
+exe = output/"OutlookMCP-Setup-0.3.3.exe"
 compile_cs(exe,wizard,kind="winexe",flags=resources)
 subprocess.run([exe,"/verify"],check=True,timeout=90)
 print(exe,hashlib.sha256(exe.read_bytes()).hexdigest())
-

@@ -23,10 +23,13 @@ class Wizard:Form {
  }
  Wizard(){
   Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);
+  Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;StartPosition=FormStartPosition.CenterScreen;
   ClientSize=new Size(552,422);BackColor=Color.White;Text="OutlookMCP  •  "+(remove?"Удаление":"Установка");
   var header=new Label {BackColor=Color.FromArgb(21,54,93),ForeColor=Color.White,Font=new Font("Segoe UI",19,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft};
-  Place(header,0,0,552,74,"    OutlookMCP");
+  Place(header,0,0,552,74,"           OutlookMCP");
+  var badge=new PictureBox {BackColor=header.BackColor,Image=Icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom};
+  Place(badge,26,17,40,40,"");badge.BringToFront();
   var version=new Label {BackColor=header.BackColor,ForeColor=Color.White,TextAlign=ContentAlignment.MiddleRight};
   Place(version,393,18,129,38,Engine.Version+"   /   "+Engine.Arch);version.BringToFront();
   Place(description,26,95,502,64,remove?"Удалить надстройку, сервер и локальную среду чтения документов? Письма и сохранённые вложения останутся на диске.":"Обнаружен классический Outlook "+(Engine.Arch=="x86"?"32 бита":"64 бита")+". Мастер установит подходящую надстройку, MCP-сервер и модуль чтения документов. Перед установкой закройте Outlook.");
