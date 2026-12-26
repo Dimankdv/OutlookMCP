@@ -58,11 +58,11 @@
 | --- | --- |
 | Codex | Codex CLI. Замена другой записи требует подтверждения |
 | Claude Code | claude mcp add для текущего пользователя, требуется claude.exe |
-| DeepSeek DSH | cordis.patch.yml выбранного профиля в DSH_HOME\profiles или ~\.dsh\profiles. Если профилей ещё нет, доступна общая настройка. Нужен @deepseek-ai/dsh-mcp-client |
-| [Kodik](https://docs.kodik.ru/en/mcp/configuring) | %APPDATA%\.kodik\User\mcp.json, раздел servers |
-| VS Code | %APPDATA%\Code\User\mcp.json, раздел servers |
-| Cursor | ~\.cursor\mcp.json, раздел mcpServers |
-| Claude Desktop | %APPDATA%\Claude\claude_desktop_config.json, раздел mcpServers |
+| DeepSeek DSH | cordis.patch.yml выбранного профиля в `DSH_HOME\profiles` или `~\.dsh\profiles`. Если профилей ещё нет, доступна общая настройка. Нужен @deepseek-ai/dsh-mcp-client |
+| [Kodik](https://docs.kodik.ru/en/mcp/configuring) | `%APPDATA%\.kodik\User\mcp.json`, раздел servers |
+| VS Code | `%APPDATA%\Code\User\mcp.json`, раздел servers |
+| Cursor | `~\.cursor\mcp.json`, раздел mcpServers |
+| Claude Desktop | `%APPDATA%\Claude\claude_desktop_config.json`, раздел mcpServers |
 
 Для файлов поддерживаются обычный JSON без комментариев и стандартный список патчей DSH. При замене существующего файла рядом остаётся резервная копия с расширением .bak. Она может содержать приватные настройки. Не публикуйте её. При конфликте имён или нестандартном формате проверьте настройки вручную.
 
