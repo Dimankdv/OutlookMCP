@@ -10,6 +10,7 @@ class UpdateTests {
  }
  static void Main(string[] args){
   Engine.Arch=Environment.Is64BitProcess?"x64":"x86";
+  Require(UpdateController.AutoEnabled(null) && UpdateController.AutoEnabled(1) && !UpdateController.AutoEnabled(0));
   var old=new Version(0,3,2);
   string url=Release.Site+"download/v0.3.3/OutlookMCP-Setup-0.3.3.exe";
   string json="{\"draft\":false,\"prerelease\":false,\"tag_name\":\"v0.3.3\",\"assets\":[{\"size\":3,\"name\":\"OutlookMCP-Setup-0.3.3.exe\",\"browser_download_url\":\""+url+"\",\"digest\":\"sha256:"+new string('a',64)+"\"}]}";

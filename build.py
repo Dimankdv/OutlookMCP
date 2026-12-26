@@ -52,17 +52,18 @@ for arch, archive in zip(arches, archives):
                 (rt/"LICENSE-pypdf.txt").write_bytes(wheel.read(name))
     (rt/"python313._pth").write_text("python313.zip\npackages.zip\n.\n",encoding="ascii")
     shutil.copyfile(source/"extract.py",folder/"extract.py")
+    shutil.copyfile(source/"clients.py",folder/"clients.py")
     common = ["Version.cs","Status.cs","Rules.cs"]
     compile_cs(folder/"OutlookMCP.dll",common+["Addin.cs","Updates.cs"],arch,"library",[
         r"/link:C:\Windows\assembly\GAC_MSIL\office\15.0.0.0__71e9bce111e9429c\office.dll",
         r"/link:C:\Windows\assembly\GAC\Extensibility\7.0.3300.0__b03f5f7f11d50a3a\Extensibility.dll"])
     compile_cs(folder/"OutlookMCP.Host.exe",common+["Bridge.cs","Attachments.cs"],arch)
-    names.update(["OutlookMCP.dll","OutlookMCP.Host.exe","extract.py"])
+    names.update(["OutlookMCP.dll","OutlookMCP.Host.exe","extract.py","clients.py"])
     names.update("runtime/"+n for n in z_names)
     names.update(["runtime/packages.zip","runtime/LICENSE-pypdf.txt"])
 
 Path("Manifest.cs").write_text("class Manifest { public static string[] Paths={"+",".join('"'+x+'"' for x in sorted(names))+"};}")
-wizard = ["Setup.cs","Version.cs","Manifest.cs","Detect.cs","Connection.cs","Wizard.cs"]
+wizard = ["Setup.cs","Version.cs","Manifest.cs","Detect.cs","Connection.cs","Clients.cs","Wizard.cs"]
 resources = []
 for arch in arches:
     folder=Path(arch)
@@ -72,7 +73,7 @@ for arch in arches:
             if (folder/name).is_file():
                 z.write(folder/name,name)
     resources.append("/resource:"+arch+".zip,Payload"+arch)
-exe = output/"OutlookMCP-Setup-0.3.4.exe"
+exe = output/"OutlookMCP-Setup-0.3.5.exe"
 compile_cs(exe,wizard,kind="winexe",flags=resources)
 subprocess.run([exe,"/verify"],check=True,timeout=90)
 print(exe,hashlib.sha256(exe.read_bytes()).hexdigest())

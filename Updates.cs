@@ -121,9 +121,10 @@ namespace OutlookMCP {
   Label detail;
   internal bool Available {get{return available!=null;}}
   internal string Tip {get{return Available?"Доступна версия "+available.Number:"Обновления OutlookMCP";}}
+  internal static bool AutoEnabled(object value){return value==null || Convert.ToInt32(value)!=0;}
   internal UpdateController(){
    try{
-    enabled=Convert.ToInt32(Registry.GetValue(Key,"Enabled",1))!=0;
+    enabled=AutoEnabled(Registry.GetValue(Key,"Enabled",null));
     DateTime last=new DateTime(Convert.ToInt64(Registry.GetValue(Key,"LastUtc",0)),DateTimeKind.Utc);
     if(last<=DateTime.UtcNow && last.AddDays(1)>next){
      checkedBefore=true;
