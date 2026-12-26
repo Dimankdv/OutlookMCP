@@ -34,7 +34,7 @@ class Wizard:Form {
   Place(version,393,18,129,38,Engine.Version+"   /   "+Engine.Arch);version.BringToFront();
   Place(description,26,95,502,64,remove?"Удалить надстройку, сервер и локальную среду чтения документов? Письма и сохранённые вложения останутся на диске.":"Обнаружен классический Outlook "+(Engine.Arch=="x86"?"32 бита":"64 бита")+". Мастер установит подходящую надстройку, MCP-сервер и модуль чтения документов. Перед установкой закройте Outlook.");
   Place(location,27,168,498,30,Engine.Root);
-  Place(link,26,207,500,30,"Также подключить к Codex и заменить запись «outlook»");
+  Place(link,26,207,500,30,"Подключить OutlookMCP к Codex");
   link.Visible=!remove && Engine.Cli!=null;link.Checked=false;
   Place(note,27,246,495,72,remove?"Закройте Outlook и клиенты MCP перед удалением. Вручную добавленные записи удалите в самих клиентах.":"Подходит для локальных клиентов MCP с транспортом stdio. После установки можно скопировать настройки. Подключённым агентам доступны чтение почты и сохранение вложений.");
   note.ForeColor=Color.FromArgb(65,84,108);
@@ -72,11 +72,19 @@ class Wizard:Form {
   note.Text=remove?"Удаление компонентов…":"Проверка компонентов и регистрация надстройки…";
   progress.Style=ProgressBarStyle.Marquee;progress.Visible=true;
   try {
+   bool register=connect;
+   if(connect && !remove){
+    string state=await Task.Run(()=>Engine.CheckCodex());
+    if(state=="same")register=false;
+    if(state=="conflict" && MessageBox.Show(this,"В Codex уже настроен другой MCP-сервер с именем outlook. Заменить эту запись? Выберите «Нет», чтобы оставить настройки без изменений и продолжить установку.","Подключение к Codex",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
+     register=false;connect=false;
+    }
+   }
    await Task.Run(delegate{
     if(remove){
      if(Process.GetProcessesByName("OUTLOOK").Length>0)throw new Exception("Сначала закройте Outlook.");
      Engine.Remove();
-    }else{Engine.CheckOffice();Engine.Install(connect);}
+    }else{Engine.CheckOffice();Engine.Install(register);}
    });
    done=true;
    link.Visible=cancel.Visible=false;

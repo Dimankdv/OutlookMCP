@@ -121,10 +121,24 @@ namespace OutlookMCP {
   [DispId(10)] void RibbonLoaded(Office.IRibbonUI ui);
   [DispId(11)] string StatusText(Office.IRibbonControl control);
   [DispId(12)] [return:MarshalAs(UnmanagedType.IDispatch)] object StatusImage(Office.IRibbonControl control);
+  [DispId(14)] void OpenUpdates(Office.IRibbonControl control);
+  [DispId(15)] string UpdateTip(Office.IRibbonControl control);
+  [DispId(16)] [return:MarshalAs(UnmanagedType.IDispatch)] object UpdateImage(Office.IRibbonControl control);
   [DispId(13)] void RefreshStatus(Office.IRibbonControl control);
  }
  internal sealed class IconMaker : System.Windows.Forms.AxHost {
   private IconMaker():base("") {}
+  internal static object Arrow(bool available){
+   using(var image=new System.Drawing.Bitmap(16,16))
+   using(var g=System.Drawing.Graphics.FromImage(image))
+   using(var p=new System.Drawing.Pen(available?System.Drawing.Color.FromArgb(31,193,101):System.Drawing.Color.FromArgb(68,145,226),2)){
+    g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+    g.DrawLine(p,8,1,8,11);
+    g.DrawLines(p,new[]{new System.Drawing.Point(3,6),new System.Drawing.Point(8,11),new System.Drawing.Point(13,6)});
+    g.DrawLine(p,2,14,14,14);
+    return GetIPictureDispFromPicture(image);
+   }
+  }
   internal static object Dot(System.Drawing.Color color) {
    using(var image=new System.Drawing.Bitmap(16,16)) {
     using(var graphics=System.Drawing.Graphics.FromImage(image))
@@ -139,6 +153,11 @@ namespace OutlookMCP {
  [ComDefaultInterface(typeof(IRibbonCallbacks))]
  [ComVisible(true),Guid("6A826A6E-5702-41D6-9BE1-D768514E07A4"),ProgId("OutlookMCP.Connect"),ClassInterface(ClassInterfaceType.None)]
  public sealed class Connect : IDTExtensibility2, Office.IRibbonExtensibility, IRibbonCallbacks {
+  readonly UpdateController updates=new UpdateController();
+  bool notified;
+  public void OpenUpdates(Office.IRibbonControl control){updates.Show();}
+  public string UpdateTip(Office.IRibbonControl control){return updates.Tip;}
+  public object UpdateImage(Office.IRibbonControl control){return IconMaker.Arrow(updates.Available);}
   Office.IRibbonUI ribbon;
   System.Windows.Forms.Timer timer;
   string label;
@@ -147,6 +166,7 @@ namespace OutlookMCP {
    return @"<customUI xmlns='http://schemas.microsoft.com/office/2009/07/customui' onLoad='RibbonLoaded'>
     <ribbon><tabs><tab idMso='TabMail'><group id='OutlookMcpGroup' label='MCP'>
     <button id='OutlookMcpStatus' label='OutlookMCP' showLabel='false' getImage='StatusImage' getScreentip='StatusText' supertip='Нажмите, чтобы обновить состояние.' onAction='RefreshStatus'/>
+    <button id='OutlookMcpUpdates' label='Обновления' showLabel='false' getImage='UpdateImage' getScreentip='UpdateTip' supertip='Проверить версию на GitHub и настроить обновления.' onAction='OpenUpdates'/>
     </group></tab></tabs></ribbon></customUI>";
   }
   public string StatusText(Office.IRibbonControl control) {return Status.Label();}
@@ -164,6 +184,8 @@ namespace OutlookMCP {
    timer=new System.Windows.Forms.Timer {Interval=2000};
    timer.Tick+=delegate {
     try {
+     updates.Tick();
+     if(notified!=updates.Available && ribbon!=null){ribbon.InvalidateControl("OutlookMcpUpdates");notified=updates.Available;}
      string next=Status.Label();
      if(next!=label && ribbon!=null) {ribbon.InvalidateControl("OutlookMcpStatus"); label=next;}
     } catch(COMException) {}
@@ -179,8 +201,8 @@ namespace OutlookMCP {
    reader=new Reader { App=application };
    ((dynamic)addin).Object=reader;
   }
-  public void OnDisconnection(ext_DisconnectMode mode,ref Array custom) { StopTimer(); if(reader!=null) reader.App=null; }
-  public void OnBeginShutdown(ref Array custom) { StopTimer(); if(reader!=null) reader.App=null; }
+  public void OnDisconnection(ext_DisconnectMode mode,ref Array custom) { StopTimer(); updates.Shutdown(); if(reader!=null) reader.App=null; }
+  public void OnBeginShutdown(ref Array custom) { StopTimer(); updates.Shutdown(); if(reader!=null) reader.App=null; }
   public void OnStartupComplete(ref Array custom) {}
   public void OnAddInsUpdate(ref Array custom) {}
  }

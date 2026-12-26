@@ -12,7 +12,7 @@ using Microsoft.Win32;
 using System.Web.Script.Serialization;
 [assembly:AssemblyTitle("OutlookMCP • Установка")]
 internal static class Engine {
- internal const string Version="0.3.3";
+ internal const string Version="0.3.4";
  internal static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","OutlookMCP");
  internal static string Host {get{return Path.Combine(Root,"OutlookMCP.Host.exe");}}
  internal const string AppKey=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\OutlookMCP";
@@ -102,6 +102,18 @@ internal static class Engine {
   foreach(string folder in new[]{Path.Combine(dir,"runtime"),dir})
    if(Directory.Exists(folder)&&!Directory.EnumerateFileSystemEntries(folder).Any())Directory.Delete(folder);
  }
+ internal static string CodexState(string json){
+  var entries=new JavaScriptSerializer().Deserialize<Dictionary<string,object>[]>(json);
+  foreach(var entry in entries){
+   if(!"outlook".Equals(entry["name"]))continue;
+   object value;
+   var tr=entry.TryGetValue("transport",out value)?value as Dictionary<string,object>:null;
+   if(tr!=null && tr.TryGetValue("command",out value) && string.Equals(value as string,Host,StringComparison.OrdinalIgnoreCase))return "same";
+   return "conflict";
+  }
+  return "new";
+ }
+ internal static string CheckCodex(){return CodexState(Run(Cli,"mcp list --json"));}
  internal static void Install(bool connect){
   string tmp=Root+".new-"+Guid.NewGuid().ToString("N"),old=Root+".old-"+Guid.NewGuid().ToString("N");
   TrustedDirectory(Root);

@@ -28,7 +28,7 @@ for url, digest in zip(deps, hashes):
 def compile_cs(out, files, arch="anycpu", kind="exe", flags=()):
     subprocess.run([csc, "/nologo", "/codepage:65001", "/optimize+", "/platform:"+arch,
         *([ "/win32icon:OutlookMCP.ico" ] if kind=="winexe" or out.name=="OutlookMCP.Host.exe" else []), "/target:"+kind, "/out:"+str(out), "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll",
-        "/r:System.Web.Extensions.dll", "/r:System.IO.Compression.dll", *flags,
+        "/r:System.Web.Extensions.dll", "/r:System.IO.Compression.dll", "/r:System.Net.Http.dll", *flags,
         *[source/f if f!="Manifest.cs" else output/f for f in files]], check=True)
 
 compile_cs(output/"IconBuilder.exe", ["IconBuilder.cs"])
@@ -40,7 +40,8 @@ for arch, archive in zip(arches, archives):
     rt = folder / "runtime"
     rt.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(archive) as z:
-        for name in z.namelist():
+        z_names = [n for n in z.namelist() if n not in ("pythonw.exe","python.cat")]
+        for name in z_names:
             if name not in ("pythonw.exe","python.cat"):
                 z.extract(name,rt)
     with zipfile.ZipFile(archives[2]) as wheel, zipfile.ZipFile(rt/"packages.zip","w",zipfile.ZIP_DEFLATED) as z:
@@ -52,11 +53,13 @@ for arch, archive in zip(arches, archives):
     (rt/"python313._pth").write_text("python313.zip\npackages.zip\n.\n",encoding="ascii")
     shutil.copyfile(source/"extract.py",folder/"extract.py")
     common = ["Version.cs","Status.cs","Rules.cs"]
-    compile_cs(folder/"OutlookMCP.dll",common+["Addin.cs"],arch,"library",[
+    compile_cs(folder/"OutlookMCP.dll",common+["Addin.cs","Updates.cs"],arch,"library",[
         r"/link:C:\Windows\assembly\GAC_MSIL\office\15.0.0.0__71e9bce111e9429c\office.dll",
         r"/link:C:\Windows\assembly\GAC\Extensibility\7.0.3300.0__b03f5f7f11d50a3a\Extensibility.dll"])
     compile_cs(folder/"OutlookMCP.Host.exe",common+["Bridge.cs","Attachments.cs"],arch)
-    names.update(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+    names.update(["OutlookMCP.dll","OutlookMCP.Host.exe","extract.py"])
+    names.update("runtime/"+n for n in z_names)
+    names.update(["runtime/packages.zip","runtime/LICENSE-pypdf.txt"])
 
 Path("Manifest.cs").write_text("class Manifest { public static string[] Paths={"+",".join('"'+x+'"' for x in sorted(names))+"};}")
 wizard = ["Setup.cs","Version.cs","Manifest.cs","Detect.cs","Connection.cs","Wizard.cs"]
@@ -69,7 +72,9 @@ for arch in arches:
             if (folder/name).is_file():
                 z.write(folder/name,name)
     resources.append("/resource:"+arch+".zip,Payload"+arch)
-exe = output/"OutlookMCP-Setup-0.3.3.exe"
+exe = output/"OutlookMCP-Setup-0.3.4.exe"
 compile_cs(exe,wizard,kind="winexe",flags=resources)
 subprocess.run([exe,"/verify"],check=True,timeout=90)
 print(exe,hashlib.sha256(exe.read_bytes()).hexdigest())
+compile_cs(output/"UpdateTests.exe",wizard[:-1]+["Updates.cs","UpdateTests.cs"])
+subprocess.run([output/"UpdateTests.exe"],check=True)
