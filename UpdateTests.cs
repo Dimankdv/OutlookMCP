@@ -10,6 +10,24 @@ class UpdateTests {
  }
  static void Main(string[] args){
   Engine.Arch=Environment.Is64BitProcess?"x64":"x86";
+  foreach(string arch in Environment.Is64BitOperatingSystem?new[]{"x86","x64"}:new[]{"x86"}){
+   Engine.Arch=arch;
+   foreach(bool machine in new[]{false,true}){
+    Engine.Machine=machine;
+    var hive=Engine.Hive(machine);
+    Require(hive.Name==(machine?"HKEY_LOCAL_MACHINE":"HKEY_CURRENT_USER"));
+    Require(hive.View==(arch=="x86"?Microsoft.Win32.RegistryView.Registry32:Microsoft.Win32.RegistryView.Registry64));
+    string expected=machine?Environment.GetEnvironmentVariable(arch=="x86" && Environment.Is64BitOperatingSystem?
+     "ProgramFiles(x86)":"ProgramFiles"):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs");
+    Require(Engine.Root==Path.Combine(expected,"OutlookMCP"));
+    Require(Engine.Uninstaller==Path.Combine(Engine.Root,"Uninstall.exe"));
+    Require(Connection.Value(0)==Path.Combine(Engine.Root,"OutlookMCP.Host.exe"));
+    foreach(int mode in new[]{1,2})Require(Connection.Value(mode).Contains(Engine.Host.Replace(@"\",@"\\")));
+    Require(Connection.Value(3).Contains(Engine.Host));
+   }
+  }
+  Engine.Machine=false;
+  Console.WriteLine("User/machine folders, registry views and connection exports OK");
   Require(UpdateController.AutoEnabled(null) && UpdateController.AutoEnabled(1) && !UpdateController.AutoEnabled(0));
   var old=new Version(0,3,2);
   string url=Release.Site+"download/v0.3.3/OutlookMCP-Setup-0.3.3.exe";

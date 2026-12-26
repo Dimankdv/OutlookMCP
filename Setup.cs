@@ -9,18 +9,29 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using System.Security.Principal;
+using System.Runtime.InteropServices;
+using System.Threading;
 using System.Web.Script.Serialization;
 [assembly:AssemblyTitle("OutlookMCP • Установка")]
 internal static class Engine {
- internal const string Version="0.3.8";
- internal static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","OutlookMCP");
+ internal const string Version="0.3.9";
+ internal static bool Machine;
+ internal static string Location(bool machine){
+  var folder=machine?(Arch=="x86" && Environment.Is64BitOperatingSystem?
+   Environment.SpecialFolder.ProgramFilesX86:Environment.SpecialFolder.ProgramFiles):Environment.SpecialFolder.LocalApplicationData;
+  string path=Environment.GetFolderPath(folder);
+  if(String.IsNullOrEmpty(path)||!Path.IsPathRooted(path))throw new IOException("Недоступна папка установки.");
+  return machine?Path.Combine(path,"OutlookMCP"):Path.Combine(path,"Programs","OutlookMCP");
+ }
+ internal static string Root {get{return Location(Machine);}}
+ internal static string Uninstaller {get{return Path.Combine(Root,"Uninstall.exe");}}
  internal static string Host {get{return Path.Combine(Root,"OutlookMCP.Host.exe");}}
  internal const string AppKey=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\OutlookMCP";
  const string ID="{6A826A6E-5702-41D6-9BE1-D768514E07A4}", Prog="OutlookMCP.Connect",
   Cls=@"Software\Classes\CLSID\"+ID, Server=Cls+@"\InprocServer32",
   ClassKey=@"Software\Classes\"+Prog, Addin=@"Software\Microsoft\Office\Outlook\Addins\"+Prog;
  static string Dll {get{return Path.Combine(Root,"OutlookMCP.dll");}}
- internal static string Prefix="";
  internal static string Cli=FindCli();
  static string FindCli(){
   var dirs=new[]{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Programs\OpenAI\Codex\bin")}.Concat((Environment.GetEnvironmentVariable("PATH")??"").Split(';'));
@@ -50,25 +61,84 @@ internal static class Engine {
   }
  }
  internal static void CheckOffice(){
-  if(Process.GetProcessesByName("OUTLOOK").Any(p=>p.SessionId==Process.GetCurrentProcess().SessionId))
-   throw new Exception("Сохраните изменения и закройте Outlook. Затем повторите попытку.");
+  if(Process.GetProcessesByName("OUTLOOK").Any(p=>Machine || p.SessionId==Process.GetCurrentProcess().SessionId))
+   throw new Exception(Machine?"Закройте Outlook во всех сеансах Windows.":"Сохраните изменения и закройте Outlook. Затем повторите попытку.");
   if(Arch!=OutlookDetector.Detect())throw new Exception("Изменилась версия Outlook. Запустите мастер повторно.");
   if(Convert.ToInt32(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full","Release",0))<528040)
    throw new Exception("Требуется .NET Framework 4.8.");
  }
  internal static string Arch;
- static RegistryKey User {get{return Arch=="x86"?User32:User64;}}
- static readonly RegistryKey User32=RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry32);
- static readonly RegistryKey User64=RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,Environment.Is64BitOperatingSystem?RegistryView.Registry64:RegistryView.Registry32);
+ static RegistryKey Open(bool machine,RegistryView view){
+  return RegistryKey.OpenBaseKey(machine?RegistryHive.LocalMachine:RegistryHive.CurrentUser,view);
+ }
+ static readonly RegistryKey[] Hives={Open(false,RegistryView.Registry32),Open(false,RegistryView.Registry64),
+                                     Open(true,RegistryView.Registry32),Open(true,RegistryView.Registry64)};
+ internal static RegistryKey Hive(bool machine){
+  return Hives[(machine?2:0)+(Arch=="x64" && Environment.Is64BitOperatingSystem?1:0)];
+ }
+ static RegistryKey Target {get{return Hive(Machine);}}
+ internal static bool Installed(bool machine){
+  using(var key=Hive(machine).OpenSubKey(AppKey))
+   return key!=null && key.GetValue("InstallLocation")!=null;
+ }
+ internal static void CheckScope(){
+  if(Installed(!Machine))throw new InvalidOperationException(Machine?
+   "Сначала удалите личную копию OutlookMCP в параметрах Windows. Затем запустите установку для всех пользователей.":
+   "На компьютере уже установлена общая копия OutlookMCP. Выберите «Для всех пользователей» или обратитесь к администратору.");
+ }
+ internal static void Elevate(bool remove){
+  string exe=remove?Uninstaller:Application.ExecutablePath;
+  var info=new ProcessStartInfo(exe,remove?"/machine-remove":"/machine-install"){
+   UseShellExecute=true,Verb="runas",WorkingDirectory=Environment.SystemDirectory};
+  try{
+   using(var child=Process.Start(info)){
+    child.WaitForExit();
+    if(child.ExitCode!=0)throw new Exception("Не удалось завершить операцию для всех пользователей.");
+   }
+  }catch(System.ComponentModel.Win32Exception e){
+   if(e.NativeErrorCode==1223)throw new OperationCanceledException("Windows не получила подтверждение администратора.");
+   throw;
+  }
+ }
+ internal static void MachineWorker(bool remove){
+  if(!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
+   throw new UnauthorizedAccessException("Нужны права администратора.");
+  Machine=true;
+  bool first;
+  using(var guard=new Mutex(true,@"Global\OutlookMCP.MachineSetup",out first)){
+   if(!first)throw new Exception("На компьютере уже выполняется установка.");
+   if(remove){
+    if(!String.Equals(Application.ExecutablePath,Uninstaller,StringComparison.OrdinalIgnoreCase))
+     throw new UnauthorizedAccessException("Используйте установленную программу удаления.");
+    if(Process.GetProcessesByName("OUTLOOK").Length>0)throw new Exception("Закройте Outlook во всех сеансах.");
+    Remove();
+   }else{
+    CheckOffice();
+    Install(false);
+   }
+  }
+ }
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+ static extern bool MoveFileEx(string existing,string destination,int flags);
+ static void RetireUninstaller(){
+  // Never run an elevated copy from the user's temporary directory.
+  string retired=Root+".remove-"+Guid.NewGuid().ToString("N")+".tmp";
+  File.Move(Uninstaller,retired);
+  if(!MoveFileEx(retired,null,4)){
+   int error=Marshal.GetLastWin32Error();
+   File.Move(retired,Uninstaller);
+   throw new System.ComponentModel.Win32Exception(error);
+  }
+ }
  static object Read(string key,string name){
-  using(var k=User.OpenSubKey(Prefix+key))return k==null?null:k.GetValue(name);
+  using(var k=Target.OpenSubKey(key))return k==null?null:k.GetValue(name);
  }
  static Stack<Action> undo=new Stack<Action>();
  static void Set(string key,string name,object value){
   object prev=Read(key,name);
-  using(var k=User.CreateSubKey(Prefix+key)){
+  using(var k=Target.CreateSubKey(key)){
    k.SetValue(name,value);
-   undo.Push(delegate{using(var r=User.OpenSubKey(Prefix+key,true)){
+   undo.Push(delegate{using(var r=Target.OpenSubKey(key,true)){
     if(prev==null) r.DeleteValue(name,false); else r.SetValue(name,prev);
    }});
   }
@@ -118,6 +188,7 @@ internal static class Engine {
  }
  internal static string CheckCodex(){return CodexState(Run(Cli,"mcp list --json"));}
  internal static void Install(bool connect){
+  if(Machine && connect)throw new InvalidOperationException();
   string tmp=Root+".new-"+Guid.NewGuid().ToString("N"),old=Root+".old-"+Guid.NewGuid().ToString("N");
   TrustedDirectory(Root);
   bool prior=Directory.Exists(Root), moved=false, ready=false;
@@ -129,7 +200,7 @@ internal static class Engine {
     if(File.Exists(full))using(File.Open(full,FileMode.Open,FileAccess.Read,FileShare.None)){}
    }
   }
-  bool managed=connect || (prior && (int)(Read(AppKey,"CodexManaged")??0)==1);
+  bool managed=connect || (!Machine && prior && (int)(Read(AppKey,"CodexManaged")??0)==1);
   try{
    Unpack(tmp);
    Connection.Export(tmp);
@@ -140,7 +211,7 @@ internal static class Engine {
    Set(Server,"Assembly",AssemblyName.GetAssemblyName(Dll).FullName);Set(Server,"RuntimeVersion","v4.0.30319");
    Set(Server,"CodeBase",new Uri(Dll).AbsoluteUri);
    Set(Addin,"FriendlyName","OutlookMCP");Set(Addin,"Description","OutlookMCP • Почта и вложения");Set(Addin,"LoadBehavior",3);
-   Set(AppKey,"DisplayName","OutlookMCP ("+Arch+")");Set(AppKey,"DisplayVersion",Version);Set(AppKey,"InstallLocation",Root);
+   Set(AppKey,"DisplayName","OutlookMCP ("+Arch+(Machine?", для всех пользователей":"")+")");Set(AppKey,"DisplayVersion",Version);Set(AppKey,"InstallLocation",Root);
    Set(AppKey,"DisplayIcon",Quote(Host)+",0");
    Set(AppKey,"NoModify",1);Set(AppKey,"NoRepair",1);Set(AppKey,"EstimatedSize",13000);
    Set(AppKey,"UninstallString",Quote(Path.Combine(Root,"Uninstall.exe")));
@@ -159,19 +230,21 @@ internal static class Engine {
   if(!String.Equals(Read(AppKey,"InstallLocation") as string,Root,StringComparison.OrdinalIgnoreCase))throw new Exception("Регистрация OutlookMCP не найдена.");
   TrustedDirectory(Root);TrustedDirectory(Path.Combine(Root,"runtime"));
   foreach(string f in Manifest.Paths) {
+   if(Machine && f=="Uninstall.exe")continue;
    string path=Path.Combine(Root,f);
    if(File.Exists(path))using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None)){}
   }
-  if((int)(Read(AppKey,"CodexManaged")??0)==1 && Cli!=null){
+  if(Machine)RetireUninstaller();
+  if(!Machine && (int)(Read(AppKey,"CodexManaged")??0)==1 && Cli!=null){
    try {
    string response=Run(Cli,"mcp list --json");
    if(CodexState(response)=="same")Run(Cli,"mcp remove outlook");
    }catch(Exception){MessageBox.Show("Не удалось проверить запись outlook. При необходимости удалите её в клиенте вручную.","OutlookMCP");}
   }
   if(String.Equals(Read(Server,"CodeBase") as string,new Uri(Dll).AbsoluteUri,StringComparison.OrdinalIgnoreCase)){
-   foreach(string k in new[]{Addin,ClassKey,Cls})User.DeleteSubKeyTree(Prefix+k,false);
+   foreach(string k in new[]{Addin,ClassKey,Cls})Target.DeleteSubKeyTree(k,false);
   }
   Clean(Root);
-  User.DeleteSubKeyTree(Prefix+AppKey,false);
+  Target.DeleteSubKeyTree(AppKey,false);
  }
 }
