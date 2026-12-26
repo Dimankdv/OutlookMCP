@@ -80,7 +80,7 @@ class Bridge {
     case "initialize":
      string v=(string)p["protocolVersion"];
      if(!Array.Exists(new[]{"2024-11-05","2025-03-26","2025-06-18","2025-11-25"},x=>x==v)) v="2025-11-25";
-     Status.Record(true); r["result"]=new {protocolVersion=v,capabilities=new {tools=new {listChanged=false}},serverInfo=new {name="OutlookMCP",version="0.3.5"}}; break;
+     Status.Record(true); r["result"]=new {protocolVersion=v,capabilities=new {tools=new {listChanged=false}},serverInfo=new {name="OutlookMCP",version="0.3.6"}}; break;
     case "ping":r["result"]=new Map();break;
     case "tools/list":r["result"]=new {tools=Tools()};break;
     case "tools/call":r["result"]=Call(p);break;
