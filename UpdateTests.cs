@@ -3,7 +3,7 @@ using System.IO;
 using System.Linq;
 using OutlookMCP;
 class UpdateTests {
- static void Require(bool ok){if(!ok)throw new Exception("Test failed");}
+ static void Require(bool ok,[System.Runtime.CompilerServices.CallerLineNumber]int line=0){if(!ok)throw new Exception("Test failed at line "+line);}
  static void Reject(Action action){
   try{action();}catch(InvalidDataException){return;}
   throw new Exception("Unsafe release accepted");
@@ -26,6 +26,25 @@ class UpdateTests {
   Require(Engine.CodexState("[{\"name\":\"outlook\",\"transport\":{\"url\":\"https://example.org\"}}]")=="conflict");
   string entry=new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new[]{new {name="outlook",transport=new {command=Engine.Host}}});
   Require(Engine.CodexState(entry)=="same");
+  var serializer=new System.Web.Script.Serialization.JavaScriptSerializer();
+  foreach(var argsList in new[]{new string[0],new[]{"--other"}}){
+   var test=serializer.Serialize(new[]{new {name="outlook",enabled=true,transport=new {type="stdio",command=Engine.Host,args=argsList}}});
+   Require(Engine.CodexState(test)==(argsList.Length==0?"same":"conflict"));
+   Require(Engine.CodexState(test.Replace("stdio","http"))=="conflict");
+   Require(Engine.CodexState(test.Replace("true","false"))=="conflict");
+  }
+  string temp=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+  try{
+   string profile=Directory.CreateDirectory(Path.Combine(temp,"profiles","demo")).FullName;
+   Require(Client.CodeProfiles(temp).Single().Target==Path.Combine(profile,"mcp.json"));
+   Require(!Client.Plugin(profile));
+   string plugin=Directory.CreateDirectory(Path.Combine(profile,@"node_modules\@deepseek-ai\dsh-mcp-client\lib")).FullName;
+   File.WriteAllText(Path.Combine(plugin,"index.js"),"");
+   File.WriteAllText(Path.Combine(plugin,@"..\package.json"),"{}");
+   Require(Client.Plugin(profile));
+   Environment.SetEnvironmentVariable("COPILOT_HOME",temp);
+   Require(Client.Detect().Single(c=>c.Id=="copilot").Target==Path.Combine(temp,"mcp-config.json"));
+  }finally{Directory.Delete(temp,true);}
   Console.WriteLine("Version, URL, digest, tamper, Codex states OK");
   if(!args.Contains("--live"))return;
   var r=Release.Check(old);

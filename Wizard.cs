@@ -95,7 +95,7 @@ class Wizard:OutlookMCP.ThemedWindow {
  }
  void SelectFormat(int index){
   mode=new[]{1,2,0,3}[index];
-  hint.Text=new[]{"JSON для Claude Desktop, Cursor и клиентов с разделом mcpServers",
+  hint.Text=new[]{"Claude Desktop, Cursor и GitHub Copilot • mcpServers",
    "JSON для VS Code и Kodik с разделом servers","Для stdio укажите этот путь без аргументов.","Команда для подключения через Codex CLI"}[index];
   preview.ScrollBars=ScrollBars.None;preview.Text=Connection.Value(mode);
   if((preview.GetLineFromCharIndex(preview.TextLength)+1)*preview.Font.Height>preview.ClientSize.Height-3)
@@ -150,6 +150,7 @@ class Wizard:OutlookMCP.ThemedWindow {
     var connected=new List<string>();
     if(connect)connected.Add("Codex");
     foreach(var client in selected.Where(c=>c.Kind!="codex")){
+     if(!client.Ready()){failed.Add(client.Name+" (нужен @deepseek-ai/dsh-mcp-client)");continue;}
      try{await Task.Run(()=>client.Connect());connected.Add(client.Name);}
      catch(Exception){failed.Add(client.Name);}
     }
@@ -160,6 +161,27 @@ class Wizard:OutlookMCP.ThemedWindow {
    note.Text="Проверьте, что Outlook и приложения, использующие MCP, закрыты. Затем повторите попытку.";
    MessageBox.Show(this,e.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
   }finally{busy=false;progress.Visible=false;start.Enabled=cancel.Enabled=true;link.Enabled=true;}
+ }
+ // Non-interactive mode configures only a single explicitly requested client.
+ static int InstallFor(string[] args){
+  if(args.Length>2)return 3;
+  Client selected=null;
+  bool register=false;
+  if(args.Length==2){
+   selected=Client.Detect().SingleOrDefault(c=>String.Equals(c.Id,args[1],StringComparison.OrdinalIgnoreCase));
+   if(selected==null || !selected.Ready())return 3;
+   if(selected.Kind=="codex"){
+    string state=Engine.CheckCodex();
+    if(state=="conflict")return 4;
+    register=state=="new";
+   }
+  }
+  Engine.CheckOffice();
+  Engine.Install(register);
+  if(selected!=null && selected.Kind!="codex"){
+   try{selected.Connect();}catch{return 5;}
+  }
+  return 0;
  }
  [STAThread]static int Main(string[] args){
   Application.EnableVisualStyles();
@@ -185,8 +207,9 @@ class Wizard:OutlookMCP.ThemedWindow {
    bool first;
    using(var mutex=new Mutex(true,@"Local\OutlookMCP.Install",out first)){
     if(!first)throw new Exception("Установка уже запущена.");
+    if(!remove && args.Length>0 && args[0]=="/install")return InstallFor(args);
     using(var form=new Wizard()){Application.Run(form);return form.done?0:1;}
    }
-  }catch(Exception e){if(args.Length!=1||args[0]!="/verify")MessageBox.Show(e.Message,"OutlookMCP");return 2;}
+  }catch(Exception e){if(args.Length==0 || (args[0]!="/verify" && args[0]!="/install"))MessageBox.Show(e.Message,"OutlookMCP");return 2;}
  }
 }

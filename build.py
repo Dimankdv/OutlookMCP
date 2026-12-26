@@ -74,9 +74,11 @@ for arch in arches:
             if (folder/name).is_file():
                 z.write(folder/name,name)
     resources.append("/resource:"+arch+".zip,Payload"+arch)
-exe = output/"OutlookMCP-Setup-0.3.7.exe"
+exe = output/"OutlookMCP-Setup-0.3.8.exe"
 compile_cs(exe,wizard,kind="winexe",flags=resources)
 subprocess.run([exe,"/verify"],check=True,timeout=90)
 print(exe,hashlib.sha256(exe.read_bytes()).hexdigest())
 compile_cs(output/"UpdateTests.exe",wizard[:-1]+["Updates.cs","UpdateTests.cs"])
 subprocess.run([output/"UpdateTests.exe"],check=True)
+
+subprocess.run([sys.executable,"ClientTests.py"],cwd=source,check=True)

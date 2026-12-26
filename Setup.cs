@@ -12,7 +12,7 @@ using Microsoft.Win32;
 using System.Web.Script.Serialization;
 [assembly:AssemblyTitle("OutlookMCP • Установка")]
 internal static class Engine {
- internal const string Version="0.3.7";
+ internal const string Version="0.3.8";
  internal static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","OutlookMCP");
  internal static string Host {get{return Path.Combine(Root,"OutlookMCP.Host.exe");}}
  internal const string AppKey=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\OutlookMCP";
@@ -108,8 +108,11 @@ internal static class Engine {
    if(!"outlook".Equals(entry["name"]))continue;
    object value;
    var tr=entry.TryGetValue("transport",out value)?value as Dictionary<string,object>:null;
-   if(tr!=null && tr.TryGetValue("command",out value) && string.Equals(value as string,Host,StringComparison.OrdinalIgnoreCase))return "same";
-   return "conflict";
+   if(tr==null || !tr.TryGetValue("command",out value) || !string.Equals(value as string,Host,StringComparison.OrdinalIgnoreCase))return "conflict";
+   if(entry.TryGetValue("enabled",out value) && !true.Equals(value))return "conflict";
+   if(tr.TryGetValue("type",out value) && !"stdio".Equals(value))return "conflict";
+   if(tr.TryGetValue("args",out value) && (!(value is System.Collections.IList) || ((System.Collections.IList)value).Count!=0))return "conflict";
+   return "same";
   }
   return "new";
  }
@@ -162,12 +165,7 @@ internal static class Engine {
   if((int)(Read(AppKey,"CodexManaged")??0)==1 && Cli!=null){
    try {
    string response=Run(Cli,"mcp list --json");
-   var list=new JavaScriptSerializer().Deserialize<Dictionary<string,object>[]>(response);
-   foreach(var entry in list){
-    var tr=entry["transport"] as Dictionary<string,object>;
-    if("outlook".Equals(entry["name"]) && tr!=null && tr.ContainsKey("command") && String.Equals(tr["command"] as string,Host,StringComparison.OrdinalIgnoreCase))
-     Run(Cli,"mcp remove outlook");
-   }
+   if(CodexState(response)=="same")Run(Cli,"mcp remove outlook");
    }catch(Exception){MessageBox.Show("Не удалось проверить запись outlook. При необходимости удалите её в клиенте вручную.","OutlookMCP");}
   }
   if(String.Equals(Read(Server,"CodeBase") as string,new Uri(Dll).AbsoluteUri,StringComparison.OrdinalIgnoreCase)){
