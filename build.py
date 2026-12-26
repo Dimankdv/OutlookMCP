@@ -27,6 +27,7 @@ for url, digest in zip(deps, hashes):
 
 def compile_cs(out, files, arch="anycpu", kind="exe", flags=()):
     subprocess.run([csc, "/nologo", "/codepage:65001", "/optimize+", "/platform:"+arch,
+        *(["/resource:preview.png,OutlookMCP.Logo.png"] if "Theme.cs" in files else []),
         *([ "/win32icon:OutlookMCP.ico" ] if kind=="winexe" or out.name=="OutlookMCP.Host.exe" else []), "/target:"+kind, "/out:"+str(out), "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll",
         "/r:System.Web.Extensions.dll", "/r:System.IO.Compression.dll", "/r:System.Net.Http.dll", *flags,
         *[source/f if f!="Manifest.cs" else output/f for f in files]], check=True)
@@ -54,7 +55,7 @@ for arch, archive in zip(arches, archives):
     shutil.copyfile(source/"extract.py",folder/"extract.py")
     shutil.copyfile(source/"clients.py",folder/"clients.py")
     common = ["Version.cs","Status.cs","Rules.cs"]
-    compile_cs(folder/"OutlookMCP.dll",common+["Addin.cs","Updates.cs"],arch,"library",[
+    compile_cs(folder/"OutlookMCP.dll",common+["Addin.cs","Updates.cs","Theme.cs"],arch,"library",[
         r"/link:C:\Windows\assembly\GAC_MSIL\office\15.0.0.0__71e9bce111e9429c\office.dll",
         r"/link:C:\Windows\assembly\GAC\Extensibility\7.0.3300.0__b03f5f7f11d50a3a\Extensibility.dll"])
     compile_cs(folder/"OutlookMCP.Host.exe",common+["Bridge.cs","Attachments.cs"],arch)
@@ -63,7 +64,7 @@ for arch, archive in zip(arches, archives):
     names.update(["runtime/packages.zip","runtime/LICENSE-pypdf.txt"])
 
 Path("Manifest.cs").write_text("class Manifest { public static string[] Paths={"+",".join('"'+x+'"' for x in sorted(names))+"};}")
-wizard = ["Setup.cs","Version.cs","Manifest.cs","Detect.cs","Connection.cs","Clients.cs","Wizard.cs"]
+wizard = ["Setup.cs","Version.cs","Manifest.cs","Detect.cs","Connection.cs","Clients.cs","Theme.cs","Wizard.cs"]
 resources = []
 for arch in arches:
     folder=Path(arch)
@@ -73,7 +74,7 @@ for arch in arches:
             if (folder/name).is_file():
                 z.write(folder/name,name)
     resources.append("/resource:"+arch+".zip,Payload"+arch)
-exe = output/"OutlookMCP-Setup-0.3.6.exe"
+exe = output/"OutlookMCP-Setup-0.3.7.exe"
 compile_cs(exe,wizard,kind="winexe",flags=resources)
 subprocess.run([exe,"/verify"],check=True,timeout=90)
 print(exe,hashlib.sha256(exe.read_bytes()).hexdigest())

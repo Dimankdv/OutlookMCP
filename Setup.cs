@@ -12,7 +12,7 @@ using Microsoft.Win32;
 using System.Web.Script.Serialization;
 [assembly:AssemblyTitle("OutlookMCP • Установка")]
 internal static class Engine {
- internal const string Version="0.3.6";
+ internal const string Version="0.3.7";
  internal static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","OutlookMCP");
  internal static string Host {get{return Path.Combine(Root,"OutlookMCP.Host.exe");}}
  internal const string AppKey=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\OutlookMCP";

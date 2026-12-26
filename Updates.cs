@@ -116,8 +116,10 @@ namespace OutlookMCP {
   Task<string> download;
   Release available;
   string status="Проверка ещё не выполнялась.";
-  Form window;
-  Button retry,install;
+  ThemedWindow window;
+  Label summary;
+  bool failed;
+  ThemedWindow.ActionButton retry,install;
   Label detail;
   internal bool Available {get{return available!=null;}}
   internal string Tip {get{return Available?"Доступна версия "+available.Number:"Обновления OutlookMCP";}}
@@ -131,20 +133,27 @@ namespace OutlookMCP {
      next=last.AddDays(1);
      string newer=Registry.GetValue(Key,"NewVersion","") as string;
      Version v;
-     if(Version.TryParse(newer,out v) && v>Release.Current)next=DateTime.UtcNow.AddSeconds(10);
-     status="Последняя успешная проверка: "+last.ToLocalTime().ToString("g");
+     if(Version.TryParse(newer,out v) && v>Release.Current){next=DateTime.UtcNow.AddSeconds(10);checkedBefore=false;}
+     status="Последняя успешная проверка — "+last.ToLocalTime().ToString("g");
     }
    }catch(Exception){}
   }
   void Start(){
    if(checking!=null || download!=null)return;
-   status="Идёт проверка GitHub…";available=null;
+   failed=false;status="Ищем последний стабильный выпуск OutlookMCP.";available=null;
    checking=Task.Run(()=>Release.Check(Release.Current));
    Render();
   }
   void Render(){
    if(window==null || window.IsDisposed)return;
+   bool running=checking!=null || download!=null;
+   window.Status(running?"В процессе":failed?"Ошибка":Available?"Новая версия":checkedBefore?"✓   Актуально":"Ожидание",
+    failed?"Red":running?"Amber":"Accent");
+   summary.Text=running?(checking!=null?"Проверяем GitHub":"Загружаем установщик"):failed?(Available?"Ошибка загрузки":"Ошибка проверки"):Available?"Доступна версия "+available.Number:checkedBefore?"Обновлений нет":"Проверка обновлений";
    detail.Text=status;
+   retry.Primary=!Available;
+   install.Primary=Available;
+   retry.Invalidate();install.Invalidate();
    retry.Enabled=checking==null && download==null;
    install.Enabled=retry.Enabled && Available;
   }
@@ -159,7 +168,7 @@ namespace OutlookMCP {
      }
      status="Мастер запущен. Сохраните работу и закройте Outlook и клиенты MCP.";
      if(window!=null)window.Close();
-    }catch(Exception ex){status="Не удалось запустить обновление. "+ex.Message;}
+    }catch(Exception ex){failed=true;status=ex.Message;}
     Render();return;
    }
    if(checking!=null && checking.IsCompleted){
@@ -168,38 +177,45 @@ namespace OutlookMCP {
     try{
      available=job.GetAwaiter().GetResult();
      next=DateTime.UtcNow.AddDays(1);
-     status=Available?"Доступна версия "+available.Number+". Установщик без цифровой подписи. Перед запуском проверим SHA-256 по данным GitHub.":"Установлена актуальная версия. Проверено "+DateTime.Now.ToString("g")+".";
+     status=Available?"Установщик без цифровой подписи. Перед запуском проверим SHA-256 по данным GitHub.":"Последняя успешная проверка — "+DateTime.Now.ToString("g");
      try{
       Registry.SetValue(Key,"LastUtc",DateTime.UtcNow.Ticks,RegistryValueKind.QWord);
       Registry.SetValue(Key,"NewVersion",Available?available.Number.ToString():"");
      }catch(Exception){}
-    }catch(Exception ex){status="Проверка не удалась. "+ex.Message;next=DateTime.UtcNow.AddHours(1);}
+    }catch(Exception ex){failed=true;status=ex.Message;next=DateTime.UtcNow.AddHours(1);}
     Render();
    }
    if(enabled && DateTime.UtcNow>=next && checking==null && download==null)Start();
   }
   internal void Show(){
    if(window!=null && !window.IsDisposed){window.Activate();return;}
-   window=new Form {Text="Обновления OutlookMCP",Font=new Font("Segoe UI",10),ClientSize=new Size(508,283),
-     FormBorderStyle=FormBorderStyle.FixedDialog,StartPosition=FormStartPosition.CenterScreen,MaximizeBox=false,MinimizeBox=false};
-   var title=new Label{Left=20,Top=15,Width=470,Height=34,Font=new Font("Segoe UI",14,FontStyle.Bold),Text="OutlookMCP "+Release.Current};
-   detail=new Label{Left=21,Top=55,Width=465,Height=75};
-   var link=new LinkLabel{Left=21,Top=135,Width=465,Height=23,Text="Релизы на GitHub · Dimankdv/OutlookMCP"};
-   link.LinkClicked+=delegate{try{Process.Start(new ProcessStartInfo(Release.Site){UseShellExecute=true});}catch(Exception ex){detail.Text=ex.Message;}};
-   var auto=new CheckBox{Left=21,Top=169,Width=470,Height=30,Checked=enabled,Text="Проверять обновления раз в сутки"};
+   window=new ThemedWindow(604,404,"v"+Release.Current+"  /  Обновления",""){
+    Text="Обновления OutlookMCP",MinimizeBox=false,ShowIcon=false};
+   var card=window.Card(window,24,87,556,157);
+   summary=window.Caption(card,16,6,520,39,"",14,"Violet",true);
+   detail=window.Caption(card,16,47,520,60,"",10.5f,"Ink");
+   detail.AutoEllipsis=true;
+   window.Rule(card,110,556);
+   window.Caption(card,16,114,307,37,"Dimankdv/OutlookMCP",10.5f,"Muted",false,true);
+   var link=window.ButtonAt(card,355,118,185,31,"Релизы на GitHub  ↗");
+   link.Click+=delegate{try{Process.Start(new ProcessStartInfo(Release.Site){UseShellExecute=true});}catch(Exception ex){detail.Text=ex.Message;}};
+   var settings=window.Card(window,24,254,556,74);
+   var auto=window.Option(settings,15,4,526,37,"Проверять обновления раз в сутки");
+   auto.Checked=enabled;
+   window.Caption(settings,50,37,496,28,"Скачивание и запуск — только с вашего согласия.",10,"Muted");
    auto.CheckedChanged+=delegate{enabled=auto.Checked;try{Registry.SetValue(Key,"Enabled",enabled?1:0);}catch(Exception){detail.Text="Не удалось сохранить настройку."; }};
-   retry=new Button{Left=20,Top=219,Width=165,Height=40,Text="Проверить сейчас"};
+   retry=window.ButtonAt(window,24,346,216,38,"Проверить сейчас");
    retry.Click+=delegate{Start();};
-   install=new Button{Left=200,Top=219,Width=285,Height=40,Text="Скачать и запустить мастер"};
+   install=window.ButtonAt(window,252,346,328,38,"Скачать и запустить мастер");
    install.Click+=delegate{
     if(!Available || download!=null || checking!=null)return;
     if(MessageBox.Show(window,"Скачать и запустить неподписанный установщик "+available.Number+" из Dimankdv/OutlookMCP на GitHub? Для установки потребуется закрыть Outlook и клиенты MCP.","OutlookMCP",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
-    status="Загрузка и проверка установщика…";
+    failed=false;status="Проверим размер файла и контрольную сумму SHA-256.";
     download=Task.Run(()=>available.Download());Render();
    };
-   window.Controls.AddRange(new Control[]{title,detail,link,auto,retry,install});
+   window.Ready();
    window.FormClosing+=delegate(object sender,FormClosingEventArgs e){if(download!=null && e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
-   window.Show();Render();
+   Render();window.Show();
    if(enabled && !checkedBefore && checking==null)Start();
   }
   internal void Shutdown(){
