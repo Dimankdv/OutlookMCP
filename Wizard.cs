@@ -145,11 +145,17 @@ class Wizard:OutlookMCP.ThemedWindow {
   progress.Style=ProgressBarStyle.Marquee;progress.Visible=true;
   try {
    if(!remove)Engine.CheckScope();
-   bool register=connect;
-   if(connect && !remove){
-    string state=await Task.Run(()=>Engine.CheckCodex());
+   bool register=connect,migrate=false;
+   if(!remove && (connect || Client.MayHaveLegacyCodex())){
+    string state;
+    try{state=await Task.Run(()=>Engine.CheckCodex());}
+    catch{if(connect)throw;state="unknown";}
+    if(state=="legacy"){
+     migrate=MessageBox.Show(this,"Codex использует старый OutlookMCP из папки bin. Обновить путь к серверу в вашем профиле? Мастер сохранит резервную копию config.toml. Изменения вступят в силу для новых подключений.","Обновление подключения Codex",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+     connect=migrate;register=false;
+    }
     if(state=="same")register=false;
-    if(state=="conflict" && MessageBox.Show(this,"В Codex уже настроен другой MCP-сервер с именем outlook. Заменить эту запись? Выберите «Нет», чтобы оставить настройки без изменений и продолжить установку.","Подключение к Codex",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
+    if(connect && state=="conflict" && MessageBox.Show(this,"В Codex уже настроен другой MCP-сервер с именем outlook. Заменить эту запись? Выберите «Нет», чтобы оставить настройки без изменений и продолжить установку.","Подключение к Codex",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
      register=false;connect=false;
     }
    }
@@ -175,6 +181,7 @@ class Wizard:OutlookMCP.ThemedWindow {
     var connected=new List<string>();
     if(connect){
      try{
+      if(migrate)await Task.Run(()=>Client.MigrateCodex());
       if(register && Engine.Machine)await Task.Run(()=>Engine.Run(Engine.Cli,"mcp add outlook -- \""+Engine.Host+"\""));
       connected.Add("Codex");
      }catch{failed.Add("Codex");}
@@ -198,7 +205,7 @@ class Wizard:OutlookMCP.ThemedWindow {
   Engine.Machine=args[0]=="/install-all";
   Engine.CheckScope();
   Client selected=null;
-  bool register=false;
+  bool register=false,migrate=false;
   if(args.Length==2){
    selected=Client.Detect().SingleOrDefault(c=>String.Equals(c.Id,args[1],StringComparison.OrdinalIgnoreCase));
    if(selected==null || !selected.Ready())return 3;
@@ -206,6 +213,7 @@ class Wizard:OutlookMCP.ThemedWindow {
     string state=Engine.CheckCodex();
     if(state=="conflict")return 4;
     register=state=="new";
+    migrate=state=="legacy";
    }
   }
   Engine.CheckOffice();
@@ -215,6 +223,7 @@ class Wizard:OutlookMCP.ThemedWindow {
     try{Engine.Run(Engine.Cli,"mcp add outlook -- \""+Engine.Host+"\"");}catch{return 5;}
    }
   }else Engine.Install(register);
+  if(migrate){try{Client.MigrateCodex();}catch{return 5;}}
   if(selected!=null && selected.Kind!="codex"){
    try{selected.Connect();}catch{return 5;}
   }

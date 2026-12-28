@@ -38,7 +38,40 @@ def matching(item, host, kind):
             and Path(item["command"]) == Path(host))
 
 
+def legacy(command):
+    if not isinstance(command, str):
+        return False
+    path = Path(command)
+    return (path.is_absolute() and ".." not in path.parts
+            and path.parent.name.lower() == "bin"
+            and path.parent.parent.name.lower() in ("mcp", "outlookmcp")
+            and path.name.lower() in ("outlookmcp.03.exe", "outlookmcp.exe"))
+
+
+def migrate_codex(text, host):
+    import tomllib
+    data = tomllib.loads(text)
+    item = data["mcp_servers"]["outlook"]
+    old = item.get("command")
+    if not matching(item, host, "codex") and not (legacy(old) and matching(item, old, "codex")):
+        raise ValueError("Unexpected Codex command")
+    if Path(old) == Path(host):
+        return text
+    # Change only a standalone command string. Reparse the whole document
+    # to reject other servers, examples inside strings and ambiguous edits.
+    item["command"] = host
+    for m in re.finditer(r"""(?m)^[ \t]*command[ \t]*=[ \t]*('([^'\r\n]*)'|"(?:\\.|[^"\\\r\n])*")""", text):
+        if tomllib.loads("v="+m[1])["v"] != old:
+            continue
+        result = text[:m.start(1)] + json.dumps(host, ensure_ascii=False) + text[m.end(1):]
+        if tomllib.loads(result) == data:
+            return result
+    raise ValueError("Unsupported Codex layout")
+
+
 def update(text, kind, host):
+    if kind == "codex":
+        return migrate_codex(text, host)
     if kind == "dsh":
         # Preserve Cordis tags and expressions literally. Accept block-list patches only.
         active = "\n".join(line for line in text.splitlines()
@@ -60,6 +93,15 @@ def update(text, kind, host):
         normalized = text.replace("\r\n", "\n")
         if (normalized.endswith(entry) or entry + "- " in normalized) and normalized.count("mcp-outlook") == 1:
             return text
+        # Only migrate an exact block emitted by this installer.
+        if normalized.count("mcp-outlook") == 1 and normalized.count("serverName: outlook") == 1:
+            before, after = entry.split(json.dumps(host, ensure_ascii=False))
+            for newline in ("\r\n", "\n"):
+                pattern = ("(?m)^" + re.escape(before.replace("\n", newline))
+                           + r'(".*?")' + re.escape(after.replace("\n", newline)) + r'(?=- |\Z)')
+                match = re.search(pattern, text)
+                if match and legacy(json.loads(match[1])):
+                    return text[:match.start(1)] + json.dumps(host, ensure_ascii=False) + text[match.end(1):]
         if re.search(r"(?i)mcp-outlook|serverName['\"]?\s*:\s*['\"]?outlook\b", active):
             raise ValueError("Existing server")
         return text + ("" if not text or text.endswith("\n") else "\n") + entry
@@ -74,6 +116,16 @@ def update(text, kind, host):
     if "outlook" in servers:
         if matching(servers["outlook"], host, kind):
             return text
+        item = servers["outlook"]
+        old = item.get("command") if isinstance(item, dict) else None
+        if legacy(old) and matching(item, old, kind):
+            item["command"] = host
+            for match in TOKEN.finditer(clean):
+                if json.loads(match[0]) != old:
+                    continue
+                result = text[:match.start()] + json.dumps(host, ensure_ascii=False) + text[match.end():]
+                if parse(result)[0] == data:
+                    return result
         raise ValueError("Existing server")
     if kind == "claude":
         return None  # The CLI owns writes to .claude.json.
@@ -111,8 +163,10 @@ def update(text, kind, host):
 def install(path, kind, host):
     if kind == "claude":
         text = path.read_text("utf-8-sig") if path.exists() else ""
-        print("new" if update(text, kind, host) is None else "same")
-        return
+        check = update(text, kind, host)
+        if check is None or check == text:
+            print("new" if check is None else "same")
+            return
     if kind == "dsh" and path.parent.parent.name == "profiles":
         shared = path.parents[2] / "cordis.patch.yml"
         if shared.exists():
@@ -125,6 +179,8 @@ def install(path, kind, host):
     original = path.read_bytes() if path.exists() else None
     text = (original or b"").decode("utf-8-sig")
     result = update(text, kind, host)
+    if result is None:
+        raise ValueError("Server disappeared")
     if result == text:
         return
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
@@ -141,6 +197,8 @@ def install(path, kind, host):
             backup = str(path) + ".outlookmcp-" + tmp.name + ".bak"
             if not ctypes.windll.kernel32.ReplaceFileW(str(path), str(tmp), backup, 0, None, None):
                 raise ctypes.WinError()
+        if kind in ("claude", "codex"):
+            print("same")
     finally:
         tmp.unlink(missing_ok=True)
 

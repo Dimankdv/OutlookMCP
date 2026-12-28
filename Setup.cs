@@ -15,7 +15,7 @@ using System.Threading;
 using System.Web.Script.Serialization;
 [assembly:AssemblyTitle("OutlookMCP • Установка")]
 internal static class Engine {
- internal const string Version="0.3.9";
+ internal const string Version="0.3.10";
  internal static bool Machine;
  internal static string Location(bool machine){
   var folder=machine?(Arch=="x86" && Environment.Is64BitOperatingSystem?
@@ -178,11 +178,13 @@ internal static class Engine {
    if(!"outlook".Equals(entry["name"]))continue;
    object value;
    var tr=entry.TryGetValue("transport",out value)?value as Dictionary<string,object>:null;
-   if(tr==null || !tr.TryGetValue("command",out value) || !string.Equals(value as string,Host,StringComparison.OrdinalIgnoreCase))return "conflict";
+   if(tr==null || !tr.TryGetValue("command",out value) || tr.ContainsKey("url"))return "conflict";
+   string command=value as string;
    if(entry.TryGetValue("enabled",out value) && !true.Equals(value))return "conflict";
    if(tr.TryGetValue("type",out value) && !"stdio".Equals(value))return "conflict";
    if(tr.TryGetValue("args",out value) && (!(value is System.Collections.IList) || ((System.Collections.IList)value).Count!=0))return "conflict";
-   return "same";
+   if(String.Equals(command,Host,StringComparison.OrdinalIgnoreCase))return "same";
+   return Client.Legacy(command)?"legacy":"conflict";
   }
   return "new";
  }

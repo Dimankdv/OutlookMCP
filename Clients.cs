@@ -83,6 +83,35 @@ internal sealed class Client {
   if(Directory.Exists(Path.Combine(app,"Claude")))
    yield return new Client("Claude Desktop","mcpServers",Path.Combine(app,@"Claude\claude_desktop_config.json"),"claude-desktop");
  }
+ internal static string CodexFile(){
+  string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+  string dir=ConfigHome("CODEX_HOME",Path.Combine(home,".codex"));
+  return dir==null?null:Path.Combine(dir,"config.toml");
+ }
+ internal static bool Legacy(string command){
+  if(String.IsNullOrEmpty(command)||!Path.IsPathRooted(command))return false;
+  string file=Path.GetFileName(command);
+  if(!String.Equals(file,"OutlookMCP.03.exe",StringComparison.OrdinalIgnoreCase)
+     && !String.Equals(file,"OutlookMCP.exe",StringComparison.OrdinalIgnoreCase))return false;
+  string dir=Path.GetDirectoryName(command);
+  if(!String.Equals(Path.GetFileName(dir),"bin",StringComparison.OrdinalIgnoreCase))return false;
+  string name=Path.GetFileName(Path.GetDirectoryName(dir));
+  return String.Equals(name,"MCP",StringComparison.OrdinalIgnoreCase)||String.Equals(name,"OutlookMCP",StringComparison.OrdinalIgnoreCase);
+ }
+ internal static bool MayHaveLegacyCodex(){
+  try{
+   string file=CodexFile();
+   return Engine.Cli!=null && File.Exists(file) && File.ReadLines(file).Any(line=>
+    line.IndexOf("OutlookMCP.03.exe",StringComparison.OrdinalIgnoreCase)>=0 ||
+    line.IndexOf("OutlookMCP.exe",StringComparison.OrdinalIgnoreCase)>=0);
+  }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+ }
+ internal static void MigrateCodex(){
+  string file=CodexFile();
+  if(!File.Exists(file) || Engine.CheckCodex()!="legacy")throw new InvalidOperationException();
+  new Client("Codex","codex",Engine.Cli).Configure(file);
+  if(Engine.CheckCodex()!="same")throw new InvalidOperationException();
+ }
  string Configure(string file){
   return Engine.Run(Path.Combine(Engine.Root,@"runtime\python.exe"),"-I -B ..\\clients.py "+Kind+" \""+file+"\"").Trim();
  }

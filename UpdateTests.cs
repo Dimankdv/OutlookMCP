@@ -45,6 +45,11 @@ class UpdateTests {
   string entry=new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new[]{new {name="outlook",transport=new {command=Engine.Host}}});
   Require(Engine.CodexState(entry)=="same");
   var serializer=new System.Web.Script.Serialization.JavaScriptSerializer();
+  string legacy=serializer.Serialize(new[]{new {name="outlook",transport=new {command=@"C:\old\outlook\MCP\bin\OutlookMCP.03.exe",type="stdio",args=new string[0]}}});
+  Require(Engine.CodexState(legacy)=="legacy");
+  Require(Engine.CodexState(legacy.Replace("OutlookMCP.03.exe","OutlookMCP.exe"))=="legacy");
+  Require(Engine.CodexState(legacy.Replace("MCP\\","other\\"))=="conflict");
+  Require(Engine.CodexState(legacy.Replace("stdio","http"))=="conflict");
   foreach(var argsList in new[]{new string[0],new[]{"--other"}}){
    var test=serializer.Serialize(new[]{new {name="outlook",enabled=true,transport=new {type="stdio",command=Engine.Host,args=argsList}}});
    Require(Engine.CodexState(test)==(argsList.Length==0?"same":"conflict"));
